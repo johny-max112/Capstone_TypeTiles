@@ -1,0 +1,164 @@
+// Type Tiles - Production Prisma Schema
+// Consolidated 5-Table Design for Offline Standalone Operation
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// USER_DATA TABLE: Core user account and role management
+// Supports authentication, authorization, and multi-role access patterns
+// ============================================================================
+model User_Data {
+  id                          String                      @id @default(cuid())
+  username                    String                      @unique
+  email                       String?
+  password                    String
+  role                        UserRole                    @default(STUDENT)
+  created_at                  DateTime                    @default(now())
+  updated_at                  DateTime                    @updatedAt
+
+  // Relations
+  performance_data            Performance_Data[]
+  created_game_content        Game_Content_Data[]         @relation("CreatedByAdmin")
+  classroom_as_teacher        Classroom_Multiplayer_Data[] @relation("TeacherRelation")
+  classroom_as_student        Classroom_Multiplayer_Data[] @relation("StudentRelation")
+  settings                    Settings_Data?
+
+  @@index([username])
+  @@index([role])
+  @@map("user_data")
+}
+
+// ============================================================================
+// GAME_CONTENT_DATA TABLE: Manages typing content, difficulty levels, and
+// stenographic shorthand categorization for all game modes
+// ============================================================================
+model Game_Content_Data {
+  id                          String                      @id @default(cuid())
+  updated_by_admin_id         String
+  content_string              String
+  category_type               ContentCategory             @default(STANDARD)
+  difficulty_level            DifficultyLevel             @default(NORMAL)
+  score_threshold             Int                         @default(0)
+  progress                    Int                         @default(0)
+  date_played                 DateTime                    @default(now())
+  created_at                  DateTime                    @default(now())
+  updated_at                  DateTime                    @updatedAt
+
+  // Relations
+  admin_user                  User_Data                   @relation("CreatedByAdmin", fields: [updated_by_admin_id], references: [id], onDelete: Cascade)
+
+  @@index([updated_by_admin_id])
+  @@index([category_type])
+  @@index([difficulty_level])
+  @@map("game_content_data")
+}
+
+// ============================================================================
+// PERFORMANCE_DATA TABLE: Tracks student typing metrics including WPM,
+// accuracy, error rates, and historical performance across game modes
+// ============================================================================
+model Performance_Data {
+  id                          String                      @id @default(cuid())
+  student_id                  String
+  wpm                         Float                       @default(0.0)
+  accuracy                    Decimal                     @db.Decimal(5, 2)
+  error_rate                  Int
+  highest_score               Int                         @default(0)
+  games_mode_played           String                      @default("SOLO")
+  date_recorded               DateTime                    @default(now())
+  created_at                  DateTime                    @default(now())
+  updated_at                  DateTime                    @updatedAt
+
+  // Relations
+  student                     User_Data                   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@index([student_id])
+  @@index([date_recorded])
+  @@map("performance_data")
+}
+
+// ============================================================================
+// CLASSROOM_MULTIPLAYER_DATA TABLE: Manages local LAN multi-player sessions
+// Handles room creation, participant tracking, and match results for up to
+// 8 concurrent players in classroom environments
+// ============================================================================
+model Classroom_Multiplayer_Data {
+  id                          String                      @id @default(cuid())
+  room_code                   String                      
+  teacher_id                  String
+  student_id                  String
+  match_status                MatchStatus                 @default(PENDING)
+  result                      String?
+  date_created                DateTime                    @default(now())
+  created_at                  DateTime                    @default(now())
+  updated_at                  DateTime                    @updatedAt
+
+  // Relations
+  teacher                     User_Data                   @relation("TeacherRelation", fields: [teacher_id], references: [id], onDelete: Cascade)
+  student                     User_Data                   @relation("StudentRelation", fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([teacher_id, student_id, room_code])
+  @@index([room_code])
+  @@index([teacher_id])
+  @@index([student_id])
+  @@index([match_status])
+  @@map("classroom_multiplayer_data")
+}
+
+// ============================================================================
+// SETTINGS_DATA TABLE: Stores user preferences, profiles, display settings,
+// feedback logs, and administrative audit trails for maintenance operations
+// ============================================================================
+model Settings_Data {
+  id                          String                      @id @default(cuid())
+  user_id                     String                      @unique
+  display_name                String?
+  avatar                      String?
+  theme                       String                      @default("LIGHT")
+  notifications               Boolean                     @default(true)
+  feedback_text               String?                     @db.Text
+  maintenance_audit_trail     String?                     @db.Text
+  updated_at                  DateTime                    @updatedAt
+  created_at                  DateTime                    @default(now())
+
+  // Relations
+  user                        User_Data                   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("settings_data")
+}
+
+// ============================================================================
+// ENUMS: Strongly-typed enumeration definitions for database constraints
+// ============================================================================
+
+enum UserRole {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum ContentCategory {
+  STANDARD
+  SHORTHAND
+}
+
+enum DifficultyLevel {
+  EASY
+  NORMAL
+  HARD
+}
+
+enum MatchStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
